@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Restaurar o cheat — 1 clique</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 28px; background: #0b1110; color: #d8e6df;
+    font: 14px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  p.sub { color: #8ba79b; margin: 0 0 22px; }
+  .fora { border: 1px solid #2a3a35; background: #101817; border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; }
+  a.bm { display: inline-block; padding: 12px 20px; border-radius: 8px; background: #1f9d63;
+    color: #04140c; font-weight: 700; text-decoration: none; font-size: 15px; }
+  a.bm:active { background: #17c07a; }
+  ol { padding-left: 20px; } li { margin: 7px 0; }
+  code, textarea { font: inherit; }
+  textarea { width: 100%; height: 74px; background: #0a0f0e; color: #b9d2c6;
+    border: 1px solid #23352f; border-radius: 8px; padding: 10px; resize: vertical; }
+  .aviso { color: #e3b25c; }
+  kbd { background: #1b2a26; border: 1px solid #2c4038; border-radius: 4px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<h1>Restaurar o cheat em 1 clique</h1>
+<p class="sub">Use quando a página recarregar (update do jogo, queda, F5) e o painel sumir.</p>
+
+<div class="fora">
+  <p><b>Passo 1.</b> Arraste o botão abaixo para a sua barra de favoritos (só precisa fazer isso uma vez):</p>
+  <p><a class="bm" id="bm" href="#">▶ Ligar cheat</a></p>
+  <p class="aviso">Se a barra de favoritos estiver escondida: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.</p>
+</div>
+
+<div class="fora">
+  <p><b>Passo 2.</b> Na aba do jogo (<code>pokeidle.io/app</code>), clique no favorito <b>Ligar cheat</b>.</p>
+  <p>Se você acabou de recarregar, clique no favorito <b>na tela de login</b>, antes de entrar — é o login que abre o WebSocket, e é aí que o script consegue se pendurar nele (assim ele comanda poção, time e Centro). Se já estiver dentro do jogo, ele funciona em modo DOM: arremessa, mas sem as automações.</p>
+</div>
+
+<div class="fora">
+  <p><b>Alternativa sem favorito:</b> com a aba do jogo aberta, clique em copiar e cole no console (<kbd>F12</kbd>) do jogo.</p>
+  <p><button id="copiar">Copiar código</button></p>
+  <textarea id="txt" readonly></textarea>
+</div>
+
+<script>
+  const nucleo = "if(location.hostname!=='pokeidle.io'){alert('Abra pokeidle.io/app primeiro');}"
+    + "else{var n=document.querySelector('script[nonce]');"
+    + "if(!n||!n.nonce){alert('Não achei o nonce da página. Recarregue e clique de novo.');}"
+    + "else{var s=document.createElement('script');s.nonce=n.nonce;"
+    + "s.src='http://127.0.0.1:8899/pokeidle-autocatch.js?t='+Date.now();"
+    + "document.head.appendChild(s);}}";
+  const url = 'javascript:(function(){' + nucleo + '})()';
+  document.getElementById('bm').href = url;
+  document.getElementById('txt').value =
+    "const n=document.querySelector('script[nonce]').nonce;"
+    + "const s=document.createElement('script');s.nonce=n;"
+    + "s.src='http://127.0.0.1:8899/pokeidle-autocatch.js?t='+Date.now();"
+    + "document.head.appendChild(s);";
+  document.getElementById('copiar').onclick = async () => {
+    const a = document.getElementById('txt'); a.select();
+    try { await navigator.clipboard.writeText(a.value); document.getElementById('copiar').textContent = 'Copiado ✓'; }
+    catch { document.execCommand('copy'); }
+    setTimeout(() => { document.getElementById('copiar').textContent = 'Copiar código'; }, 1500);
+  };
+</script>
+</body>
+</html>
