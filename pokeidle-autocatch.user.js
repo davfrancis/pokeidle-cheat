@@ -659,6 +659,17 @@
         pintarStats();
         break;
       }
+      case 'joy': {
+        // A enfermeira responde "jaCurado" quando o time já está de pé. O hp
+        // local pode ter ficado velho (o servidor não remanda o elenco), e sem
+        // isso o tickCentro pede cura pra sempre e nunca sai do Centro.
+        if (/curad/i.test(String(e.fala || ''))) {
+          for (const p of (S.eu.pokemons || [])) if (num(p.maxHp)) p.hp = num(p.maxHp);
+          S.ultimaCura = 0;
+          sincronizarVida();
+        }
+        break;
+      }
       case 'ataque': {
         if (e.por !== 'jogador' && num(e.dano ?? e.d) > 0) {
           const dano = num(e.dano ?? e.d);
