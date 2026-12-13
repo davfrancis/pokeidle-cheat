@@ -179,3 +179,25 @@ teto de time e cooldown em todas as pontas. O mercado não é buraco; é bem fei
 - \`huntOuro\` corta 3 níveis por vaga vazia (time de 1 vivo mira 12 níveis abaixo): acabou o
   ping-pong Eevee → Centro.
 - Anúncio recusado espera 60 s antes de repetir (antes metralhava 1 pacote/s).
+
+## Rodada 12/12 — sandbox, OAuth e descarte
+
+| vetor | o que mandei | resposta do servidor |
+| --- | --- | --- |
+| treino com pokémon de teste Nv 9999 | `treino.lutar` lado A = Charizard real, lado B = `teste` Nv 1 | batalha roda (`venceuA:true`), **não paga ouro, XP nem item**: é replay/sandbox |
+| bônus Twitch/Kick | não existe pacote `t:` no cliente | resgate é OAuth no servidor; `custo` em pontos não é enviado pelo cliente |
+| moeda trocada (repetição) | `market.comprar` anúncio de 2 gemas com `moeda:'gold'` | "a moeda deste anúncio mudou — confira antes de comprar" |
+| descarte com `qtd: -5` | `bolsa.descartar` item 203 | `bolsa.descarte.recusa.qtd`, estoque intacto |
+| descarte com `qtd: 999` | `bolsa.descartar` item 205 (39 na mochila) | **apagou os 39** em vez de limitar ao estoque (bug a favor do servidor, prejuízo do jogador) |
+| `shop.buy` id fora da whitelist | 70095 Safari Ticket, 70000 Boss Token | ignorado sem cobrar e sem toast; só `itensCompraveis` existe |
+| oferenda com id repetido | `[geodude, geodude]` | `oferecidos: 1`, consome 1 bicho, 1 giro |
+
+Conclusão da rodada: 0 duplicação, 0 compra por moeda errada, 0 prêmio grátis. O único defeito
+real é o descarte que aceita `qtd` acima do estoque e destrói tudo — perda, não ganho.
+
+## Beast Ball presa pela reserva (corrigido 9052544)
+
+`bolaEscolhida` filtrava `qtd > cfg.reserva` (20). A Beast Ball tem catchRate 8 e **não é
+vendida na loja** (`compravel:false`), então 10 unidades ficavam paradas para sempre e o shiny
+era arremessado com Ultra (cr 4). Agora bola não comprável usa reserva 0: Beast entra na frente
+e dobra a chance de captura nos 10 arremessos.
