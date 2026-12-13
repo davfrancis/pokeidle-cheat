@@ -88,6 +88,8 @@
     autoPedras: true,
     // auto = ouro quando o piso paga ≥3.000, senão gemas. orb = tudo em gemas (meta RMT).
     pedrasMoeda: 'auto',
+    // Fila de PvP Ranqueado: PR mensal paga gemas (metade da comissão do mercado).
+    autoPvp: true,
     // Leaf Stone: piso de venda 80.000, média 102.832. O lucro só existe comprando
     // abaixo do piso (oferta recém-liberada), então o teto de compra é 60.000.
     revendaItem: 76,
@@ -531,6 +533,9 @@
         break;
       case 'batalha':
         for (const e of m.ev || []) lerEvento(e);
+        break;
+      case 'pvp':
+        S.pvp = { ...(S.pvp || {}), ...m };
         break;
       case 'sessao.renovada':
         break;
@@ -1102,6 +1107,7 @@
     seguro(tickBossEntrada);
     seguro(revendaAuto);
     seguro(venderPedrasAuto);
+    seguro(pvpAuto);
     seguro(tickAnuncio);
     seguro(comprarBikeAuto);
 
@@ -2164,6 +2170,25 @@
 
     S.revendaEm = agora();
     enviar({ t: 'market.item', itemId: item, moeda: 'gold' });
+  }
+
+  // PvP Ranqueado: o jogo só oferece fila automática para VIP, mas o botão de
+  // entrar na fila é livre. Mantém a fila armada — o PR do mês é o que paga
+  // gemas (metade da comissão do mercado vai para os 2.000 primeiros).
+  function pvpAuto() {
+    if (!cfg.autoPvp || !cfg.ligado || !S.pronto || !S.socket) return;
+    if (agora() - num(S.pvpEm) < 20_000) return;
+    S.pvpEm = agora();
+    enviar({ t: 'pvp.info' });
+    if (S.pvp?.fila?.na) return;
+    const ids = (S.eu.pokemons || []).filter((p) => p.slot != null).map((p) => p.id);
+    if (!ids.length) return;
+    const chave = ids.join(',');
+    if (S.pvpTimeSalvo !== chave) {
+      enviar({ t: 'pvp.time.salvar', pokemonIds: ids, casas: {} });
+      S.pvpTimeSalvo = chave;
+    }
+    enviar({ t: 'pvp.fila.entrar' });
   }
 
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
