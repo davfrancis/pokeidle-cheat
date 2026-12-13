@@ -498,6 +498,10 @@
         }
         if (Array.isArray(m.bicicletas?.raridades)) S.bicicletas = m.bicicletas.raridades;
         if (m.shinyStone && typeof m.shinyStone === 'object') S.shinyStone = m.shinyStone;
+        S.lojaProdutos = Array.isArray(m.lojaProdutos) ? m.lojaProdutos : (S.lojaProdutos || []);
+        S.tiposBoost = Array.isArray(m.tiposBoost) ? m.tiposBoost : (S.tiposBoost || []);
+        S.chanceShiny = num(m.chanceShiny) || num(S.chanceShiny);
+        S.ovoShiny = m.ovoShiny ?? S.ovoShiny ?? null;
         S.eu = {};
         S.corpos.clear();
         S.vivos.clear();
