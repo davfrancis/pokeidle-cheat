@@ -435,6 +435,44 @@
     try { if (cand && cand.readyState === 1) { vincularSocket(cand); break; } } catch { }
   }
 
+  // Painel injetado com a aba já logada: o app não guarda o socket em global e
+  // não recria o dele. Pega o socket vivo por um getter em MessageEvent.data e
+  // fecha — o app reconecta por `new WebSocket`, que passa pelo WSespiao e traz
+  // o welcome. É o que faz o cheat voltar sozinho depois de F5/atualização.
+  function reloginParaSocket() {
+    if (S.socket || (S.reloginEm && agora() - S.reloginEm < 90_000)) return;
+    S.reloginEm = agora();
+    try {
+      const d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data');
+      if (!d?.get) return;
+      if (!S.espiado) {
+        S.espiado = true;
+        Object.defineProperty(MessageEvent.prototype, 'data', {
+          configurable: true,
+          get() {
+            let v;
+            try { v = d.get.call(this); } catch { return undefined; }
+            try { if (!S.socket && this.target instanceof WebSocket) S.socketVivo = this.target; } catch { }
+            return v;
+          },
+        });
+      }
+    } catch { return; }
+    const t0 = agora();
+    const olho = setInterval(() => {
+      if (S.socket) { clearInterval(olho); return; }
+      const ws = S.socketVivo;
+      if (ws && ws.readyState === 1) {
+        clearInterval(olho);
+        S.socketVivo = null;
+        log('🔌 Relogando pra pegar o socket do jogo…', 'warn');
+        try { ws.close(); } catch { }
+        return;
+      }
+      if (agora() - t0 > 10_000) { clearInterval(olho); S.socketVivo = null; }
+    }, 250);
+  }
+
   // ───────────────────────────────────────────────────────────────────────────
   // Leitura dos pacotes
   // ───────────────────────────────────────────────────────────────────────────
@@ -1131,7 +1169,7 @@
     S.esperaTroca = agora() + 1_400;
     // onda cheia nunca abre a janela: desiste da onda (vai ao Centro) e volta no alvo
     if (S.vivos.size > 0) {
-      if (agora() - num(S.trocaPedidaEm) > 12_000) enviar({ t: 'centro.desistir' });
+      if (agora() - num(S.trocaPedidaEm) > 6_000) enviar({ t: 'centro.desistir' });
       return;
     }
     enviar({ t: 'hunt.select', slug: alvo });
@@ -1302,7 +1340,7 @@
     // Time furado não segura hunt do nível: com 1 vivo o alvo cai ~12 níveis.
     // Sem isso a melhor nota (Eevee) wipeia o time e o farm vira ping-pong no Centro.
     const vivos = (S.eu.pokemons || []).filter((p) => p.slot != null && num(p.hp) > 0).length;
-    const folga = Math.max(0, 5 - vivos) * 3;
+    const folga = Math.max(0, 5 - vivos) * 8;
     const teto = Math.min(nv, maxNivel, Math.max(5, nv - folga));
     const piso = Math.max(1, Math.min(teto - 30, teto));
     // Paga por segundo, não por bicho: divide o preço pelo HP da espécie.
@@ -2888,12 +2926,14 @@
     }, 1_500);
     addEventListener('resize', manterVisivel);
     setTimeout(() => {
-      if (!S.socket) {
-        S.modo = 'dom';
-        setStatus('modo DOM', 'warn');
-        log('Sem acesso ao WebSocket: usando cliques no DOM.', 'warn');
-      }
+      if (!S.socket) reloginParaSocket();
     }, 4_000);
+    aCada(() => {
+      if (!vivoAinda()) return;
+      if (S.socket) return;
+      if (!S.modo || S.modo === 'dom') { S.modo = 'dom'; setStatus('modo DOM', 'warn'); }
+      reloginParaSocket();
+    }, 30_000);
   }
 
   if (document.readyState === 'loading') {
