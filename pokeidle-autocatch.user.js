@@ -88,6 +88,9 @@
     autoPedras: true,
     // auto = ouro quando o piso paga ≥3.000, senão gemas. orb = tudo em gemas (meta RMT).
     pedrasMoeda: 'auto',
+    // Valor esperado de cada pedra dropada, em ouro. Entra na conta da hunt:
+    // estágio 3 dropa 50%, estágio 1 só 20% (CHANCE_PEDRA_POR_ESTAGIO).
+    pedraValor: 10000,
     // Fila de PvP Ranqueado: PR mensal paga gemas (metade da comissão do mercado).
     autoPvp: true,
     // Leaf Stone: piso de venda 80.000, média 102.832. O lucro só existe comprando
@@ -502,6 +505,7 @@
         S.tiposBoost = Array.isArray(m.tiposBoost) ? m.tiposBoost : (S.tiposBoost || []);
         S.chanceShiny = num(m.chanceShiny) || num(S.chanceShiny);
         S.ovoShiny = m.ovoShiny ?? S.ovoShiny ?? null;
+        carregarLootDePedras();
         S.eu = {};
         S.corpos.clear();
         S.vivos.clear();
@@ -555,6 +559,18 @@
         if (/ball|bola/i.test(String(m.chave || ''))) log(`Servidor: ${m.chave || m.msg || 'erro na bola'}`, 'err');
         break;
     }
+  }
+
+  // Tabela oficial de drop de pedra (20% / 35% / 50% por estágio evolutivo).
+  // Vem do módulo público do jogo; sem ela a hunt era escolhida só por sellValue.
+  async function carregarLootDePedras() {
+    if (S.lootPronto || !S.especies) return;
+    S.lootPronto = true;
+    try {
+      const m = await import('/shared/loot-pedras.mjs');
+      const est = m.estagiosDoJogo([...S.especies.values()]);
+      S.chancePedra = (id) => m.CHANCE_PEDRA_POR_ESTAGIO[m.estagioDaPedra(Number(id), est)] || 0;
+    } catch { S.chancePedra = null; }
   }
 
   function mesclarEu(e) {
@@ -1376,7 +1392,10 @@
         const p = num(esp?.sellValue);
         if (!p) continue;
         const hp = Math.max(20, num(esp?.baseHp) || 60);
-        const nota = p / hp;
+        // Drop de pedra entra como receita esperada por abate: um estágio 3
+        // (50%) rende bem mais que um estágio 1 (20%) com o mesmo sellValue.
+        const esperada = S.chancePedra ? num(S.chancePedra(e.pokeId)) * num(cfg.pedraValor) : 0;
+        const nota = (p + esperada) / hp;
         if (nota > maior) maior = nota;
       }
       return maior;
