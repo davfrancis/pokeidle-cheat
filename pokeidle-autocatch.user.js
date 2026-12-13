@@ -86,6 +86,8 @@
     autoRevenda: false,
     // Vende sobra de pedra no piso real da vitrine (não na média histórica da mochila).
     autoPedras: true,
+    // auto = ouro quando o piso paga ≥3.000, senão gemas. orb = tudo em gemas (meta RMT).
+    pedrasMoeda: 'auto',
     // Leaf Stone: piso de venda 80.000, média 102.832. O lucro só existe comprando
     // abaixo do piso (oferta recém-liberada), então o teto de compra é 60.000.
     revendaItem: 76,
@@ -2208,9 +2210,13 @@
         if (qtd > 0) lista.push({ id, qtd });
       }
       for (const c of lista.slice(0, 2)) {
-        const minGold = await pisoDePedra(c.id, 'gold');
+        const pref = cfg.pedrasMoeda || 'auto';
         let moeda = 'gold';
-        let preco = minGold != null && minGold >= 3_000 ? Math.max(1, minGold - 1) : null;
+        let preco = null;
+        if (pref !== 'orb') {
+          const minGold = await pisoDePedra(c.id, 'gold');
+          if (minGold != null && (pref === 'gold' || minGold >= 3_000)) preco = Math.max(1, minGold - 1);
+        }
         if (preco == null) {
           const minOrb = await pisoDePedra(c.id, 'orb');
           if (minOrb == null) continue;
