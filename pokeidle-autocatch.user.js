@@ -566,7 +566,7 @@
   // barrado pela CSP dentro do script injetado, então a cadeia é montada aqui
   // com evolvesToId — e espécie sem elo cai no estágio 3 (50%), como no jogo.
   function carregarLootDePedras() {
-    if (S.lootPronto || !S.especies) return;
+    if (typeof S.chancePedra === 'function' || !S.especies?.size) return;
     S.lootPronto = true;
     const CHANCE = [0.2, 0.35, 0.5];
     const anterior = new Map();
@@ -1399,6 +1399,7 @@
   // acaba catando bicho de 250 de ouro com bola de 130.
   function huntOuro(maxNivel = Infinity) {
     if (!S.especies?.get) return null;
+    carregarLootDePedras();
     const nv = num(S.eu.level);
     if (!nv) return null;
     // Time furado não segura hunt do nível: com 1 vivo o alvo cai ~12 níveis.
