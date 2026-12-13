@@ -290,7 +290,11 @@
   };
 
   function bolaEscolhida(corpo) {
-    const acimaDaReserva = bolasPossuidas().filter((b) => b.qtd > num(cfg.reserva));
+    // Bola que a loja não vende (Beast Ball) não tem recompra: reservar não faz
+    // sentido. Sem isso, 10 Beast de catchRate 8 ficam presas atrás da reserva de
+    // 20 e o shiny é arremessado com Ultra.
+    const reservaDe = (b) => (b.compravel === false ? 0 : num(cfg.reserva));
+    const acimaDaReserva = bolasPossuidas().filter((b) => b.qtd > reservaDe(b));
     if (!acimaDaReserva.length) return null;
 
     // Shiny sempre merece a bola mais forte que couber.
