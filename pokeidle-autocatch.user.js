@@ -561,16 +561,40 @@
     }
   }
 
-  // Tabela oficial de drop de pedra (20% / 35% / 50% por estágio evolutivo).
-  // Vem do módulo público do jogo; sem ela a hunt era escolhida só por sellValue.
-  async function carregarLootDePedras() {
+  // Tabela oficial de drop de pedra (20% / 35% / 50% por estágio evolutivo,
+  // CHANCE_PEDRA_POR_ESTAGIO em /shared/loot-pedras.mjs). O import do módulo é
+  // barrado pela CSP dentro do script injetado, então a cadeia é montada aqui
+  // com evolvesToId — e espécie sem elo cai no estágio 3 (50%), como no jogo.
+  function carregarLootDePedras() {
     if (S.lootPronto || !S.especies) return;
     S.lootPronto = true;
-    try {
-      const m = await import('/shared/loot-pedras.mjs');
-      const est = m.estagiosDoJogo([...S.especies.values()]);
-      S.chancePedra = (id) => m.CHANCE_PEDRA_POR_ESTAGIO[m.estagioDaPedra(Number(id), est)] || 0;
-    } catch { S.chancePedra = null; }
+    const CHANCE = [0.2, 0.35, 0.5];
+    const anterior = new Map();
+    for (const [pid, esp] of S.especies) if (num(esp.evolvesToId)) anterior.set(Number(esp.evolvesToId), Number(pid));
+    const cache = new Map();
+    const infoDe = (id) => {
+      if (cache.has(id)) return cache.get(id);
+      let raiz = id;
+      let guard = 0;
+      while (anterior.has(raiz) && guard++ < 6) raiz = anterior.get(raiz);
+      const ordem = [raiz];
+      let cur = raiz;
+      guard = 0;
+      while (guard++ < 6) {
+        const prox = num(S.especies.get(cur)?.evolvesToId);
+        if (!prox) break;
+        ordem.push(prox);
+        cur = prox;
+      }
+      const info = { elos: ordem.length, estagio: Math.max(0, ordem.indexOf(id)) };
+      cache.set(id, info);
+      return info;
+    };
+    S.chancePedra = (id) => {
+      const info = infoDe(Number(id));
+      if (!info || info.elos <= 1) return 0.5;
+      return CHANCE[Math.min(2, Math.max(0, info.estagio))];
+    };
   }
 
   function mesclarEu(e) {
