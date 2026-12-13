@@ -84,6 +84,8 @@
     bossDireto: true,
     bossKey: '',
     autoRevenda: false,
+    // Vende sobra de pedra no piso real da vitrine (não na média histórica da mochila).
+    autoPedras: true,
     // Leaf Stone: piso de venda 80.000, média 102.832. O lucro só existe comprando
     // abaixo do piso (oferta recém-liberada), então o teto de compra é 60.000.
     revendaItem: 76,
@@ -536,6 +538,7 @@
         if (m.aba === 'item' && m.itemId) S.pedraListas = { itemId: Number(m.itemId), em: agora(), linhas: Array.isArray(m.linhas) ? m.linhas : [] };
         if (m.aba === 'itens' && m.resumo) S.pedraResumo = m.resumo;
         if (m.aba === 'item' && m.itemId) S.revendaListas = { itemId: Number(m.itemId), em: agora(), linhas: Array.isArray(m.linhas) ? m.linhas : [] };
+        if (m.aba === 'meus') S.meusAnuncios = { em: agora(), linhas: Array.isArray(m.linhas) ? m.linhas : [] };
         break;
       case 'erro':
         if (/ball|bola/i.test(String(m.chave || ''))) log(`Servidor: ${m.chave || m.msg || 'erro na bola'}`, 'err');
@@ -695,6 +698,14 @@
         }
         if (e.vendidoAuto) S.stats.ouro += num(e.vendidoAuto);
         pintarStats();
+        break;
+      }
+      case 'marketCriado': {
+        S.ultimoMarketCriado = { em: agora(), descricao: e.descricao || '' };
+        break;
+      }
+      case 'aviso': {
+        if (e.msg === 'market.itemPreso') S.ultimoItemPreso = { em: agora(), nome: e.params?.nome || '' };
         break;
       }
       case 'joy': {
@@ -1088,6 +1099,7 @@
     seguro(bossAuto);
     seguro(tickBossEntrada);
     seguro(revendaAuto);
+    seguro(venderPedrasAuto);
     seguro(tickAnuncio);
     seguro(comprarBikeAuto);
 
@@ -2152,6 +2164,79 @@
     enviar({ t: 'market.item', itemId: item, moeda: 'gold' });
   }
 
+  const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function pisoDePedra(itemId, moeda) {
+    S.pedraListas = null;
+    enviar({ t: 'market.item', itemId, moeda });
+    await dormir(1_200);
+    const l = S.pedraListas;
+    if (!l || l.itemId !== itemId || agora() - l.em > 6_000) return null;
+    const precos = l.linhas
+      .filter((a) => a.moeda === moeda && a.vendedor !== S.eu.nick)
+      .map((a) => num(a.preco)).filter((p) => p > 0);
+    return precos.length ? Math.min(...precos) : null;
+  }
+
+  // Sobra de pedra vira caixa. O preço sai da vitrine ao vivo, não da média da
+  // mochila (que é histórica e deixou tudo encalhado por 13 h). Ouro quando o
+  // piso paga pelo menos 3.000; senão gemas, que é o que compra bicho P5.
+  async function venderPedrasAuto() {
+    if (!cfg.autoPedras || !cfg.ligado || !S.pronto || !S.socket) return;
+    if (S.pedraVendaOcupado) return;
+    if (agora() - num(S.pedraVendaEm) < 120_000) return;
+    S.pedraVendaOcupado = true;
+    try {
+      const guardar = new Map();
+      for (const [tipo, qtd] of pedrasNecessarias()) {
+        const id = Number(S.itensPorNome.get(S.pedras[tipo]));
+        if (id) guardar.set(id, qtd);
+      }
+      const pedraIds = new Set(Object.values(S.pedras || {})
+        .map((n) => Number(S.itensPorNome.get(n))).filter(Boolean));
+      enviar({ t: 'market.meus' });
+      await dormir(1_200);
+      const abertos = new Set((S.meusAnuncios?.linhas || [])
+        .filter((l) => l.estado === 'aberto').map((l) => Number(l.itemId)));
+      S.pedraPresa ??= {};
+      const lista = [];
+      for (const [k, v] of Object.entries(S.eu.items || {})) {
+        const id = Number(k);
+        if (!pedraIds.has(id) || abertos.has(id)) continue;
+        if (num(S.pedraPresa[id]) > agora()) continue;
+        const qtd = num(v) - num(guardar.get(id));
+        if (qtd > 0) lista.push({ id, qtd });
+      }
+      for (const c of lista.slice(0, 2)) {
+        const minGold = await pisoDePedra(c.id, 'gold');
+        let moeda = 'gold';
+        let preco = minGold != null && minGold >= 3_000 ? Math.max(1, minGold - 1) : null;
+        if (preco == null) {
+          const minOrb = await pisoDePedra(c.id, 'orb');
+          if (minOrb == null) continue;
+          moeda = 'orb';
+          preco = Math.max(2, minOrb - 1);
+        }
+        const antes = num(S.ultimoMarketCriado?.em);
+        enviar({
+          t: 'market.criar', tipo: 'item', itemId: c.id, pokemonId: null,
+          casaId: null, bicicletaId: null, qtd: c.qtd, preco, moeda, dias: null, dm: false,
+        });
+        await dormir(1_500);
+        if (num(S.ultimoMarketCriado?.em) > antes) {
+          log(`🏷 Pedra ${c.id}: ${c.qtd}× por ${preco} ${moeda === 'gold' ? 'ouro' : 'gemas'}`, 'ok');
+          if (S.eu.items) S.eu.items[c.id] = Math.max(0, num(S.eu.items[c.id]) - c.qtd);
+        } else {
+          S.pedraPresa[c.id] = agora() + 30 * 60_000;
+          log(`Pedra ${c.id} travada no servidor; nova tentativa em 30 min.`, 'warn');
+        }
+      }
+      S.pedraVendaEm = agora();
+    } finally {
+      S.pedraVendaOcupado = false;
+    }
+  }
+
   // Boss auto: liga a repetição do servidor no boss mais acessível que couber.
   function bossAuto() {
     if (!cfg.autoBoss || !cfg.ligado || !S.pronto) return;
@@ -2451,6 +2536,8 @@
           <div class="stat"><b data-s-bolas>0</b><span>bolas</span></div>
           <div class="stat"><b data-s-time>0/5</b><span>time</span></div>
           <div class="stat"><b data-s-tempo>0:00</b><span>tempo</span></div>
+          <div class="stat"><b data-s-ouro-min>0</b><span>ouro/min</span></div>
+          <div class="stat"><b data-s-capt-h>0</b><span>capt./h</span></div>
         </div>
 
         <div class="log" data-log></div>
@@ -2874,6 +2961,18 @@
     const seg = Math.floor((agora() - s.inicio) / 1000);
     S.painel.querySelector('[data-s-tempo]').textContent =
       `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
+    // Caixa real (compra de bola entra como negativo), janela de 10 min.
+    const g = num(S.eu.gold);
+    S.amostrasOuro ??= [];
+    const ult = S.amostrasOuro[S.amostrasOuro.length - 1];
+    if (!ult || ult.g !== g) S.amostrasOuro.push({ t: agora(), g });
+    S.amostrasOuro = S.amostrasOuro.filter((a) => agora() - a.t < 600_000);
+    const pri = S.amostrasOuro[0];
+    const min = pri ? Math.max(1 / 60, (agora() - pri.t) / 60_000) : 0;
+    const taxa = pri && S.amostrasOuro.length > 1 ? (g - pri.g) / min : 0;
+    const fmt = (v) => Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
+    S.painel.querySelector('[data-s-ouro-min]').textContent = `${taxa >= 0 ? '+' : ''}${fmt(taxa)}`;
+    S.painel.querySelector('[data-s-capt-h]').textContent = seg > 30 ? (s.capturas / (seg / 3600)).toFixed(1) : '0';
   }
   aCada(() => { if (!vivoAinda()) return; pintarStats(); pintarCena(); pintarBolas(); pintarHunt(); }, 1000);
 
@@ -2914,7 +3013,7 @@
   // ───────────────────────────────────────────────────────────────────────────
   // Boot
   // ───────────────────────────────────────────────────────────────────────────
-  window.__POKEIDLE_CHEAT_DEBUG__ = { S, cfg, lerPacote, tick, bolasPossuidas, notaDaHunt, huntVantajosa, salvarCfg, comprarPedraAuto, pedraProxima, pocaoEscolhida, timeAuto, tickAtivo, farmMorreu, montarPainel, entrarBossDireto, tokensBoss, enviar, bolaEscolhida, valorDaHunt, huntOuro, huntFacil, tickAnuncio, comprarBikeAuto, elegivelVenda };
+  window.__POKEIDLE_CHEAT_DEBUG__ = { S, cfg, lerPacote, tick, bolasPossuidas, notaDaHunt, huntVantajosa, salvarCfg, comprarPedraAuto, pedraProxima, pocaoEscolhida, timeAuto, tickAtivo, farmMorreu, montarPainel, entrarBossDireto, tokensBoss, enviar, bolaEscolhida, valorDaHunt, huntOuro, huntFacil, tickAnuncio, comprarBikeAuto, elegivelVenda, venderPedrasAuto };
   function boot() {
     if (!/\/app/.test(location.pathname)) return;
     document.querySelector('#pokeidle-cheat')?.remove();
